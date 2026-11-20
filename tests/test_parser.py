@@ -1,11 +1,12 @@
 import pytest
 
 from mispql.errors import MispQLError, position
+from mispql.lexer import WHITESPACE
 from mispql.nodes import (
     And, Comparison, Count, Describe, Field, Literal, Name, Not, Or, OrderItem, Select,
     ShowDatabases, ShowTables, Star, Use, Whoami,
 )
-from mispql.parser import parse
+from mispql.parser import MAX_DEPTH, parse
 
 
 def one(text):
@@ -223,6 +224,20 @@ def test_spans():
      'expected a field name, found end of input', True),
     ('SELECT * FROM events WHERE id >= 7d', 1, 34, "7d must be quoted: '7d'", False),
     ('SELECT * FROM events LIMIT 1 FORMAT stix -json', 1, 42, "expected ';', found '-'", False),
+    # Columns count code points, whatever the text before the error holds.
+    ("SELECT * FROM events WHERE info = 'café' AND id = x", 1, 51,
+     "expected a value ('string', number, TRUE or FALSE), found x (strings need quotes)", False),
+    ("SELECT * FROM events WHERE info = '🦠🦠' AND id = 1 id = 2", 1, 51,
+     "expected AND, OR, ORDER BY, LIMIT, OFFSET, FORMAT or ';', found id", False),
+    ("SELECT * FROM events WHERE info IN ('e\u0301', '日本語') AND", 1, 53,
+     'expected a field name, found end of input', True),
+    ("SELECT * FROM galaxy_clusters WHERE meta.`Ländercode` = 'LU' ORDER", 1, 67,
+     'expected BY, found end of input', True),
+    # U+2028 separates tokens but, as before, only \n starts a line.
+    ("SELECT * FROM events WHERE info = '\u3000' LIMIT\u00a0\u2028'5'", 1, 46,
+     "expected a whole number after LIMIT, found the string '5'", False),
+    ("SELECT * FROM events WHERE id = -9223372036854775807 AND id = - x", 1, 63,
+     "expected a value ('string', number, TRUE or FALSE), found '-'", False),
 ])
 def test_errors(text, line, column, message, at_end):
     with pytest.raises(MispQLError) as exc:
@@ -249,3 +264,59 @@ def test_error_rendering_at_end():
     with pytest.raises(MispQLError) as exc:
         parse(text)
     assert exc.value.render(text).splitlines()[1:] == ['SELECT * FROM', '             ^']
+
+
+def test_any_white_space_separates_tokens():
+    words = ['SELECT', 'id', ',', 'info', 'FROM', 'events', 'WHERE', 'NOT', '(', 'id', '>', '-', '5', 'OR', 'info',
+             'LIKE', "'a b'", ')', 'ORDER', 'BY', 'id', 'DESC', 'LIMIT', '10', 'FORMAT', 'flat']
+    spaces = sorted(WHITESPACE)
+    assert len(words) > len(spaces)
+    text = words[0] + ''.join(spaces[i % len(spaces)] + word for i, word in enumerate(words[1:]))
+    assert parse(text) == parse(' '.join(words))
+
+
+WHERE = 'SELECT * FROM events WHERE '
+
+
+def nested(opening, closing, depth, condition='id = 1'):
+    return f'{WHERE}{opening * depth}{condition}{closing * depth} LIMIT 1'
+
+
+def test_nesting_up_to_the_limit():
+    a = cmp('id', '=', 1)
+    assert one(nested('(', ')', MAX_DEPTH)).where == a
+    deep = one(nested('NOT ', '', MAX_DEPTH)).where
+    for _ in range(MAX_DEPTH):
+        deep = deep.item
+    assert deep == a
+    assert one(nested('NOT (', ')', MAX_DEPTH // 2)).where == one(nested('NOT ', '', MAX_DEPTH // 2)).where
+    # Levels count inside one another, not side by side; IN, COUNT(*) and NOT IN take none.
+    side_by_side = one(nested('(', ')', MAX_DEPTH, 'a = 1) AND (b = 2')).where
+    assert side_by_side == And(items=[cmp('a', '=', 1), cmp('b', '=', 2)])
+    assert one(nested('(', ')', MAX_DEPTH, "id NOT IN (1) AND id NOT LIKE '1%'")) is not None
+    assert one(nested('(', ')', MAX_DEPTH, 'id IN (1)').replace('*', 'COUNT(*)')) is not None
+
+
+@pytest.mark.parametrize('text, offset', [
+    (nested('(', ')', MAX_DEPTH + 1), len(WHERE) + MAX_DEPTH),
+    (nested('NOT ', '', MAX_DEPTH + 1), len(WHERE) + 4 * MAX_DEPTH),
+    (f'{WHERE}{"NOT (" * 32}NOT id = 1{")" * 32} LIMIT 1', len(WHERE) + 5 * 32),
+    (f'{WHERE}{"(" * 32}{"NOT " * 33}id = 1{")" * 32} LIMIT 1', len(WHERE) + 32 + 4 * 32),
+    (nested('(', ')', 400), len(WHERE) + MAX_DEPTH),
+    # Reported where the parser reaches it, so before an error further on.
+    (nested('(', ')', MAX_DEPTH + 1, 'id = x'), len(WHERE) + MAX_DEPTH),
+    # Offsets in code points.
+    (f"{WHERE}info = 'été 🦠' OR {'(' * 65}id = 1{')' * 65} LIMIT 1", len(WHERE) + 18 + MAX_DEPTH),
+])
+def test_nesting_past_the_limit(text, offset):
+    with pytest.raises(MispQLError) as exc:
+        parse(text)
+    assert (exc.value.code, exc.value.start) == ('limit_exceeded', offset)
+    assert text[exc.value.start:exc.value.end] in ('(', 'NOT')
+    assert exc.value.message == 'nested too deep: at most 64 levels of parentheses and NOT'
+
+
+def test_an_earlier_error_comes_first():
+    with pytest.raises(MispQLError) as exc:
+        parse(f'{WHERE}id = x AND {"(" * 65}id = 1{")" * 65}')
+    assert exc.value.code == 'syntax'

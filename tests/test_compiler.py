@@ -31,12 +31,12 @@ def summary(plan, text):
 @pytest.mark.parametrize('case', sorted(path.stem for path in GOLDEN.glob('*.mql')))
 def test_golden(case):
     """MISPQL_UPDATE_GOLDEN=1 rewrites the .json files; review the diff before committing."""
-    text = (GOLDEN / f'{case}.mql').read_text()
+    text = (GOLDEN / f'{case}.mql').read_text(encoding='utf-8')
     got = summary(compile_one(text), text)
     expected = GOLDEN / f'{case}.json'
     if os.environ.get('MISPQL_UPDATE_GOLDEN') == '1':
-        expected.write_text(json.dumps(got, indent=2) + '\n')
-    assert got == json.loads(expected.read_text())
+        expected.write_text(json.dumps(got, indent=2) + '\n', encoding='utf-8')
+    assert got == json.loads(expected.read_text(encoding='utf-8'))
 
 
 ALL_TABLES = ('attributes, events, objects, galaxy_clusters, event_reports, notes, opinions, relationships, '
@@ -93,6 +93,15 @@ ALL_TABLES = ('attributes, events, objects, galaxy_clusters, event_reports, note
      'a column list needs FORMAT table, FORMAT flat or no FORMAT: FORMAT csv is printed as MISP sends it'),
     ('SELECT * FROM attributes LIMIT 10 OFFSET 15 FORMAT csv', '15', 'bad_clause',
      'OFFSET must be a multiple of LIMIT with FORMAT csv, which is printed as MISP sends it'),
+    # Offsets in code points, after text that is not ASCII.
+    ("SELECT * FROM events WHERE info = 'café' AND attributes.id = 1", 'attributes.id', 'wrong_table',
+     'attributes is not the table queried here (events)'),
+    ("SELECT * FROM events WHERE info = '🦠' ORDER BY info LIMIT 1", 'info', 'not_sortable',
+     'cannot sort events by info; use id, event_id, eventinfo, analysis, threat_level_id, '
+     'distribution, timestamp, event_timestamp, publish_timestamp'),
+    ('SELECT * FROM `événements` LIMIT 1', '`événements`', 'unknown_table',
+     f'unknown table événements: use {ALL_TABLES}'),
+    ("SELECT COUNT(*) FROM tags WHERE name = 'e\u0301日本' LIMIT 5", '5', 'bad_clause', 'COUNT(*) takes no LIMIT'),
 ])
 def test_errors(text, fragment, code, message):
     with pytest.raises(MispQLError) as exc:

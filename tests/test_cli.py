@@ -97,6 +97,16 @@ def test_syntax_error_anywhere_sends_nothing(misp, run):
     assert misp.requests == []
 
 
+@pytest.mark.parametrize('condition, message', [
+    ('(' * 400 + 'id = 1' + ')' * 400, 'ERROR 1:92: nested too deep: at most 64 levels of parentheses and NOT'),
+    ('id = ' + '1' * 5000, 'ERROR 1:33: number too large: at most 9223372036854775807'),
+])
+def test_statements_that_crashed_are_errors(run, condition, message):
+    code, out, err = run('--dry-run', '-e', f'SELECT * FROM events WHERE {condition} LIMIT 1')
+    assert (code, out) == (1, '')
+    assert err.splitlines()[0] == message
+
+
 def test_compile_error_needs_no_config(run):
     code, _, err = run('-e', 'SELECT * FROM events')
     assert code == 1

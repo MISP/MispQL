@@ -327,8 +327,9 @@ WHOAMI;
 
 - Keywords can be written in any case; table and field names are
   case-insensitive. A name in backticks is taken as written.
-- Strings take single or double quotes, numbers are whole numbers, booleans are
-  `TRUE` and `FALSE`. Types are strict: `id = '50000'` is an error.
+- Strings take single or double quotes, numbers are whole numbers (up to
+  9223372036854775807 either way), booleans are `TRUE` and `FALSE`. Types are
+  strict: `id = '50000'` is an error.
 - Timestamps take a Unix time or a relative time (`'7d'`, `'12h'`, `'30m'`),
   dates take `'YYYY-MM-DD'` or a number of days (`'30d'`).
 - `!=`, `NOT IN`, `NOT LIKE` and `NOT` also match rows where the field is
@@ -336,7 +337,8 @@ WHOAMI;
 - A search needs a `WHERE` or a `LIMIT`. `--` starts a comment.
 - The server limits the size of a condition: by default 5 levels of nesting,
   50 conditions and operators, 100 values in one `IN`. `DESCRIBE` shows the
-  limits in effect.
+  limits in effect. mispql itself takes at most 1,048,576 characters at once,
+  and at most 64 parentheses and `NOT` inside one another.
 
 ## Output formats
 

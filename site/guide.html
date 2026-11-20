@@ -287,9 +287,10 @@ WHOAMI;</code></pre>
   (<code>`count`</code>), for a name with characters other than letters, digits and
   <code>_</code>, or to keep its case.</li>
   <li>Strings take single or double quotes; a doubled quote inside stands for one
-  (<code>'O''Brien'</code>). Numbers are whole numbers, negative ones too; a word starting
-  with a digit, such as <code>'7d'</code>, needs quotes. <code>TRUE</code> and
-  <code>FALSE</code> are booleans.</li>
+  (<code>'O''Brien'</code>). Numbers are whole numbers, negative ones too, up to
+  9223372036854775807 either way; a word starting with a digit, such as <code>'7d'</code>,
+  needs quotes. <code>TRUE</code> and <code>FALSE</code> are booleans.</li>
+  <li>Any Unicode space separates words, so a no-break space pasted from a web page does too.</li>
   <li><code>--</code> starts a comment that runs to the end of the line.</li>
   <li>Statements are separated by <code>;</code>. The last one needs none.</li>
   <li>A search needs a <code>WHERE</code> or a <code>LIMIT</code>: MISP takes no search without
@@ -1447,6 +1448,8 @@ the ones in effect.</p>
   <tr><td><code>max_list</code></td><td>100</td><td>values in one <code>IN</code> or <code>NOT IN</code></td></tr>
   <tr><td><code>max_value_length</code></td><td>1024</td><td>characters in one value</td></tr>
 </table></div>
+<p>mispql has two limits of its own, checked before anything is sent: at most 1,048,576
+characters at once, and at most 64 parentheses and <code>NOT</code> inside one another.</p>
 
 <h2 id="large">Large events</h2>
 <p>An event can hold a million attributes. For a column list, <code>FORMAT table</code> and
