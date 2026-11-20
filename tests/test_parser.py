@@ -224,6 +224,13 @@ def test_spans():
      'expected a field name, found end of input', True),
     ('SELECT * FROM events WHERE id >= 7d', 1, 34, "7d must be quoted: '7d'", False),
     ('SELECT * FROM events LIMIT 1 FORMAT stix -json', 1, 42, "expected ';', found '-'", False),
+    ('SELECT * FROM events LIMIT 1 FORMAT stix- json', 1, 41, "expected ';', found '-'", False),
+    ("SELECT * FROM events LIMIT 1 FORMAT csv-'x'", 1, 40, "expected ';', found '-'", False),
+    ('USE prod-`eu`', 1, 9, "expected ';', found '-'", False),
+    ('SELECT * FROM events LIMIT 1 FORMAT', 1, 36, 'expected a format name, found end of input', True),
+    ('SELECT * FROM events LIMIT 1 FORMAT 5', 1, 37, 'expected a format name, found 5', False),
+    ('SELECT * FROM events WHERE a = 1 `b` = 2', 1, 34,
+     "expected AND, OR, ORDER BY, LIMIT, OFFSET, FORMAT or ';', found `b`", False),
     # Columns count code points, whatever the text before the error holds.
     ("SELECT * FROM events WHERE info = 'café' AND id = x", 1, 51,
      "expected a value ('string', number, TRUE or FALSE), found x (strings need quotes)", False),
