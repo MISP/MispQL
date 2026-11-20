@@ -154,14 +154,14 @@ def test_query_errors_point_at_the_statement(stub):
     plan = compile_statement(statement)
     with pytest.raises(QueryErrors) as exc:
         client(stub.url).run(plan)
-    located = [(e.message, text[e.start:e.end]) for e in exc.value.located(plan, statement)]
+    located = [(e.code, e.message, text[e.start:e.end]) for e in exc.value.located(plan, statement)]
     assert located == [
-        ('unknown field', 'nosuch'),
-        ('this field expects an integer', "id = 'x'"),
-        ('this field expects a non-empty string', "type IN ('a', 5)"),
-        ('LIKE takes a leading and/or trailing %, nothing else', "value NOT LIKE 'a%b'"),
-        ('operator not allowed for this field', "id LIKE '1%'"),
-        ('somewhere else', text),
+        ('unknown_field', 'unknown field', 'nosuch'),
+        ('bad_type', 'this field expects an integer', "id = 'x'"),
+        ('bad_type', 'this field expects a non-empty string', "type IN ('a', 5)"),
+        ('bad_type', 'LIKE takes a leading and/or trailing %, nothing else', "value NOT LIKE 'a%b'"),
+        ('unknown_operator', 'operator not allowed for this field', "id LIKE '1%'"),
+        ('bad_type', 'somewhere else', text),
     ]
 
 

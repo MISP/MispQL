@@ -68,5 +68,6 @@ def test_errors(text, line, column, message, at_end):
     with pytest.raises(MispQLError) as exc:
         tokenize(text)
     assert exc.value.message == message
+    assert exc.value.code == 'syntax'
     assert position(text, exc.value.start) == (line, column)
     assert exc.value.at_end is at_end

@@ -1,5 +1,5 @@
 from mispql import nodes
-from mispql.errors import MispQLError
+from mispql.errors import SYNTAX, MispQLError
 from mispql.lexer import tokenize
 
 COMPARISONS = {'=': '=', '!=': '!=', '<>': '!=', '<': '<', '>': '>', '<=': '<=', '>=': '>='}
@@ -52,7 +52,7 @@ class _Parser:
         tok = self.tok
         raise MispQLError(
             f'expected {expected}, found {tok.describe()}{hint}',
-            tok.start, tok.end, at_end=tok.kind == 'EOF',
+            tok.start, tok.end, at_end=tok.kind == 'EOF', code=SYNTAX,
         )
 
     def last_end(self):

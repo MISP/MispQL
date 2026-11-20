@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from mispql.errors import MispQLError
+from mispql.errors import SYNTAX, MispQLError
 
 KEYWORDS = frozenset({
     'AND', 'ASC', 'BY', 'COUNT', 'DATABASES', 'DESC', 'DESCRIBE', 'FALSE', 'FORMAT', 'FROM',
@@ -49,7 +49,7 @@ def tokenize(text):
         elif c == '`':
             value, end = _quoted(text, i, '`', 'name')
             if not value:
-                raise MispQLError('empty name', i, end)
+                raise MispQLError('empty name', i, end, code=SYNTAX)
             tokens.append(Token('NAME', value, i, end, quoted=True))
             i = end
         elif c in WORD_CHARS:
@@ -62,7 +62,7 @@ def tokenize(text):
             symbol = next((s for s in SYMBOLS if text.startswith(s, i)), None)
             if symbol is None:
                 hint = ': use != or NOT' if c == '!' else ''
-                raise MispQLError(f"unexpected character '{c}'{hint}", i)
+                raise MispQLError(f"unexpected character '{c}'{hint}", i, code=SYNTAX)
             tokens.append(Token('SYMBOL', symbol, i, i + len(symbol)))
             i += len(symbol)
     eof = tokens[-1].end if tokens else 0
@@ -77,7 +77,7 @@ def _quoted(text, start, quote, what):
     while True:
         end = text.find(quote, i)
         if end == -1:
-            raise MispQLError(f'{what} not closed', start, len(text), at_end=True)
+            raise MispQLError(f'{what} not closed', start, len(text), at_end=True, code=SYNTAX)
         parts.append(text[i:end])
         if text.startswith(quote, end + 1):
             parts.append(quote)
@@ -90,9 +90,9 @@ def _word(text, start, end):
     word = text[start:end]
     if word[0].isdigit():
         if not word.isdigit():
-            raise MispQLError(f"{word} must be quoted: '{word}'", start, end)
+            raise MispQLError(f"{word} must be quoted: '{word}'", start, end, code=SYNTAX)
         if text.startswith('.', end) and end + 1 < len(text) and text[end + 1].isdigit():
-            raise MispQLError('only whole numbers are supported', start, end + 1)
+            raise MispQLError('only whole numbers are supported', start, end + 1, code=SYNTAX)
         return Token('INT', int(word), start, end)
     if word.upper() in KEYWORDS:
         return Token('KEYWORD', word.upper(), start, end)
