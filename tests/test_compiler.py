@@ -93,6 +93,8 @@ ALL_TABLES = ('attributes, events, objects, galaxy_clusters, event_reports, note
      'a column list needs FORMAT table, FORMAT flat or no FORMAT: FORMAT csv is printed as MISP sends it'),
     ('SELECT * FROM attributes LIMIT 10 OFFSET 15 FORMAT csv', '15', 'bad_clause',
      'OFFSET must be a multiple of LIMIT with FORMAT csv, which is printed as MISP sends it'),
+    ('SELECT * FROM tags LIMIT 1 OFFSET 9223372036854775807', '9223372036854775807', 'bad_clause',
+     'OFFSET too large for this LIMIT'),
     # Offsets in code points, after text that is not ASCII.
     ("SELECT * FROM events WHERE info = 'café' AND attributes.id = 1", 'attributes.id', 'wrong_table',
      'attributes is not the table queried here (events)'),
@@ -109,6 +111,11 @@ def test_errors(text, fragment, code, message):
     assert exc.value.message == message
     assert exc.value.code == code
     assert text[exc.value.start:exc.value.end] == fragment
+
+
+def test_largest_page_fits_in_64_bits():
+    plan = compile_one('SELECT * FROM tags LIMIT 2 OFFSET 9223372036854775807')
+    assert (plan.body['page'], plan.skip) == (4611686018427387904, 1)
 
 
 def test_query_names_in_column_lists_become_row_keys():

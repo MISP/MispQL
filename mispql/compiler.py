@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 from mispql import nodes
 from mispql.errors import BAD_CLAUSE, MISSING_CLAUSE, NOT_SORTABLE, UNKNOWN_TABLE, WRONG_TABLE, MispQLError
+from mispql.lexer import MAX_INT
 from mispql.tables import TABLES, names
 
 # Rendered by the tool from the JSON reply. Any other FORMAT word is MISP's returnFormat.
@@ -208,4 +209,8 @@ class _Select:
             raise MispQLError(
                 f'OFFSET must be a multiple of LIMIT with FORMAT {verbatim}, '
                 f'which is printed as MISP sends it', offset.start, offset.end, code=BAD_CLAUSE)
-        return limit.value, first // limit.value + 1, skip
+        pages = first // limit.value
+        # MISP reads the page as a signed 64-bit integer.
+        if pages >= MAX_INT:
+            raise MispQLError('OFFSET too large for this LIMIT', offset.start, offset.end, code=BAD_CLAUSE)
+        return limit.value, pages + 1, skip
