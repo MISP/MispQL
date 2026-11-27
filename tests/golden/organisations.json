@@ -5,7 +5,7 @@
   "body": {
     "returnFormat": "json",
     "limit": 25,
-    "page": 2,
+    "offset": 25,
     "order": [
       "name asc"
     ],
@@ -31,7 +31,6 @@
     "name",
     "user_count"
   ],
-  "skip": 0,
   "spans": {
     "query": "local = TRUE AND sector IN ('Government', 'Financial')",
     "query.AND[0]": "local = TRUE",

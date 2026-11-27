@@ -5,14 +5,13 @@
   "body": {
     "returnFormat": "json",
     "limit": 10,
-    "page": 4,
+    "offset": 30,
     "query": {
       "type": "md5"
     }
   },
   "output": "default",
   "columns": null,
-  "skip": 0,
   "spans": {
     "query": "type = 'md5'",
     "query.<unknown>": "type"

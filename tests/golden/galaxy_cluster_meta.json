@@ -38,7 +38,6 @@
     "value",
     "galaxy.name"
   ],
-  "skip": 0,
   "spans": {
     "query": "meta.synonyms LIKE '%fancy%' AND NOT meta.`Additional Content Note` = 'x' AND galaxy_clusters.meta.access_privilege.rule_effect IN ('permit', 'deny')",
     "query.AND[0]": "meta.synonyms LIKE '%fancy%'",

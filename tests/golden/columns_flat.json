@@ -15,7 +15,6 @@
     "event.info",
     "object.name"
   ],
-  "skip": 0,
   "spans": {
     "query": "event_id = 1",
     "query.<unknown>": "event_id"

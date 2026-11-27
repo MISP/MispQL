@@ -27,7 +27,6 @@
   },
   "output": "table",
   "columns": null,
-  "skip": 0,
   "spans": {
     "query": "name LIKE 'tlp:%' AND NOT hide_tag = TRUE",
     "query.AND[0]": "name LIKE 'tlp:%'",

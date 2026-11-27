@@ -32,8 +32,6 @@ class SearchPlan(Plan):
     body: dict
     output: str  # default, table, flat, or verbatim: printed as MISP sends it
     columns: list[str] | None = None
-    # When non-zero, fetch `page` and the next one, drop `skip` rows and keep `limit`.
-    skip: int = 0
 
 
 @dataclass(kw_only=True)
@@ -142,7 +140,7 @@ class _Select:
             columns = [self.table.aliases.get(name, name) for name in names]
         query = None if stmt.where is None else self.node(stmt.where, 'query')
         order = self.order()
-        limit, page, skip = self.paging(verbatim)
+        limit, offset = self.paging()
         if columns and verbatim:
             raise MispQLError(
                 f'a column list needs FORMAT table, FORMAT flat or no FORMAT: '
@@ -151,14 +149,17 @@ class _Select:
         flattened = columns or output in RENDERINGS or (self.flatten and output == 'default')
         if self.table.metadata and flattened:
             body['metadata'] = 1
-        if limit:
-            body.update(limit=limit, page=page)
+        if offset:
+            # No page: MISP ignores offset next to one.
+            body.update(limit=limit, offset=offset)
+        elif limit:
+            body.update(limit=limit, page=1)
         if order:
             body['order'] = order
         if query is not None:
             body['query'] = query
         return SearchPlan(table=self.table.name, endpoint=self.table.search, body=body,
-                          output=output, columns=columns, skip=skip, spans=self.spans)
+                          output=output, columns=columns, spans=self.spans)
 
     def count(self):
         stmt = self.stmt
@@ -221,19 +222,13 @@ class _Select:
             rules.append(f'{sort_name} {"desc" if item.descending else "asc"}')
         return rules
 
-    def paging(self, verbatim):
-        """limit, page and the rows to skip in that page."""
+    def paging(self):
+        """limit and offset, each None when not given."""
         limit, offset = self.stmt.limit, self.stmt.offset
         if limit is None:
             if offset is not None:
                 raise MispQLError('OFFSET needs a LIMIT', offset.start, offset.end)
-            return None, None, 0
+            return None, None
         if limit.value == 0:
             raise MispQLError('LIMIT must be at least 1', limit.start, limit.end)
-        first = offset.value if offset else 0
-        skip = first % limit.value
-        if skip and verbatim:
-            raise MispQLError(
-                f'OFFSET must be a multiple of LIMIT with FORMAT {verbatim}, '
-                f'which is printed as MISP sends it', offset.start, offset.end)
-        return limit.value, first // limit.value + 1, skip
+        return limit.value, offset.value if offset else None

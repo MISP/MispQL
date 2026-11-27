@@ -83,8 +83,6 @@ ALL_TABLES = ('attributes, events, objects, galaxy_clusters, event_reports, note
      'events is not the table queried here (attributes)'),
     ('SELECT id, value FROM attributes LIMIT 5 FORMAT csv', 'csv',
      'a column list needs FORMAT table, FORMAT flat or no FORMAT: FORMAT csv is printed as MISP sends it'),
-    ('SELECT * FROM attributes LIMIT 10 OFFSET 15 FORMAT csv', '15',
-     'OFFSET must be a multiple of LIMIT with FORMAT csv, which is printed as MISP sends it'),
 ])
 def test_errors(text, fragment, message):
     with pytest.raises(MispQLError) as exc:
@@ -128,10 +126,16 @@ def test_metadata_when_the_tool_flattens_event_rows(text, metadata):
     assert ('metadata' in compile_one(text).body) == metadata
 
 
-def test_unaligned_offset_is_fine_with_the_tools_renderings():
-    for rendering in ('', 'FORMAT table', 'FORMAT flat'):
-        plan = compile_one(f'SELECT * FROM attributes LIMIT 10 OFFSET 15 {rendering}')
-        assert (plan.body['page'], plan.skip) == (2, 5)
+@pytest.mark.parametrize('format', ['', 'FORMAT table', 'FORMAT flat', 'FORMAT json', 'FORMAT csv'])
+def test_offset_is_sent_as_misps_offset_without_a_page(format):
+    body = compile_one(f'SELECT * FROM attributes LIMIT 10 OFFSET 15 {format}').body
+    assert (body['limit'], body['offset'], 'page' in body) == (10, 15, False)
+
+
+@pytest.mark.parametrize('paging', ['LIMIT 10', 'LIMIT 10 OFFSET 0'])
+def test_a_first_page_is_page_one_without_an_offset(paging):
+    body = compile_one(f'SELECT * FROM attributes {paging} FORMAT csv').body
+    assert (body['limit'], body['page'], 'offset' in body) == (10, 1, False)
 
 
 # The text each error path of a captured server reply points at.

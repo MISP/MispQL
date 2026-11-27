@@ -77,7 +77,6 @@
   },
   "output": "default",
   "columns": null,
-  "skip": 0,
   "spans": {
     "query": "id != 1 AND event_id < 10 AND object_id > 0 AND distribution <= 3 AND timestamp >= '7d'\n  AND to_ids = TRUE AND published <> false AND threat_level_id IN (1, 2)\n  AND type NOT IN ('comment', \"other\") AND value LIKE '%.example.com'\n  AND comment NOT LIKE 'test%' AND id > -1",
     "query.AND[0]": "id != 1",

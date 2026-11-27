@@ -102,8 +102,9 @@ You query records, not endpoints and their parameters:
 - **Columns** reach into nested data with dots (`Event.info`,
   `Event.Orgc.name`), and `Tag` prints as one cell of tag names.
 - **SQL paging and sorting.** `LIMIT` and `OFFSET` become MISP's `limit` and
-  `page`. `ORDER BY` names are checked before anything is sent, where MISP
-  would quietly ignore a sort field it does not know.
+  `offset`, one request per query. `ORDER BY` names are checked before
+  anything is sent, where MISP would quietly ignore a sort field it does not
+  know.
 - **`COUNT(*)`** is counted by the server, and no rows are fetched.
 - **Discovery.** `SHOW TABLES` lists the tables you may query; `DESCRIBE
   events` asks the server for a table's fields with each one's type and
@@ -125,7 +126,9 @@ SELECT * FROM attributes WHERE type = domain LIMIT 10
 
 ## Requirements
 
-- A MISP 3.0 server.
+- A MISP 3.0 server. `OFFSET` needs a build that applies restSearch's
+  `offset`: MispQL refuses an older build's answer, which would start at the
+  first row.
 - A role with the **Complex query** permission, or a site administrator. It is
   off for every role until an administrator turns it on. It is needed for every
   statement with a `WHERE`, for `SHOW TABLES` and `DESCRIBE`, and for any
@@ -347,9 +350,9 @@ WHOAMI;
   limits in effect.
 - MISP can cap the number of rows per request by role. When MISP reports a
   cap below the requested `LIMIT`, or on a search without `LIMIT`, MispQL
-  returns the first page with a warning, and rejects queries with a positive
-  `OFFSET` because the cap changes the meaning of the page. Use the reported
-  limit or a smaller one.
+  returns the shorter page with a warning. It still starts at `OFFSET`, so
+  page with the reported limit or a smaller one: a larger `LIMIT` skips rows
+  from one `OFFSET` to the next.
 - MISP can leave attributes out after finding them: warninglists, decaying or
   proposal blocking, for instance from the user's default search settings.
   MispQL then warns that a page can hold fewer rows than `LIMIT`.
@@ -457,12 +460,13 @@ print(exchange.result)
   (`node`), its offsets and its `plan`. With `flatten=True`, events are fetched
   without their attributes, objects and reports, for a caller that flattens the
   rows.
-- `Exchange(plan)` asks for the requests a plan needs, one at a time: the next
-  page for an `OFFSET` that is not a multiple of `LIMIT`, every discovery
-  endpoint for `SHOW TABLES`. Its result is what the command line prints from:
-  a count, a list of rows, a table's fields and the limits, the tables
-  answering, or for MISP's own formats the body as received. Its `warnings`
-  say when MISP capped the page size for the key's role or left attributes out.
+- `Exchange(plan)` asks for the requests a plan needs, one at a time: one
+  per search, every discovery endpoint for `SHOW TABLES`. Its result is what
+  the command line prints from: a count, a list of rows, a table's fields and
+  the limits, the tables answering, or for MISP's own formats the body as
+  received. Its `warnings` say when MISP capped the page size for the key's
+  role or left attributes out. An answer to an `OFFSET` without
+  `X-Result-Offset` raises `ClientError`.
 - A plan with a `WHERE` first asks `SUPPORT_CHECK`, and anything but a list of
   tables raises `NoComplexQueries`, whose `status` is that answer's.
   `Exchange(plan, check_support=False)` leaves the check out, for a caller that

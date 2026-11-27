@@ -133,19 +133,6 @@ def test_counts():
         converse(count, ok(b'{"response": []}'))
 
 
-def test_unaligned_offset_asks_for_the_next_page_when_the_first_is_full():
-    plan = plan_of('SELECT * FROM collections LIMIT 3 OFFSET 4')
-    page = [{'Collection': {'id': i}, 'Orgc': {'name': 'CIRCL'}} for i in (3, 4, 5)]
-    exchange = Exchange(plan)
-    asked = converse(exchange, ok(as_json({'response': page})), ok(as_json({'response': page[:1]})))
-    assert [request.body['page'] for request in asked] == [2, 3]
-    assert exchange.result == [{'id': 4, 'Orgc': {'name': 'CIRCL'}}, {'id': 5, 'Orgc': {'name': 'CIRCL'}},
-                               {'id': 3, 'Orgc': {'name': 'CIRCL'}}]
-    short = Exchange(plan)
-    converse(short, ok(as_json({'response': page[:2]})))
-    assert (short.done, short.result) == (True, [{'id': 4, 'Orgc': {'name': 'CIRCL'}}])
-
-
 DROPPED = 'MISP left out {} (warninglists, decaying or proposal blocking)'
 
 
@@ -153,17 +140,41 @@ def attributes(*ids):
     return as_json({'response': {'Attribute': [{'id': i} for i in ids]}})
 
 
-def test_rows_misp_left_out_are_counted_over_both_pages_of_an_unaligned_offset():
-    plan = plan_of('SELECT * FROM attributes LIMIT 3 OFFSET 4')
+APPLIED = {'X-Result-Offset': '4'}
+NO_OFFSET = (r'^/attributes/restSearch: this MISP does not support OFFSET \(no X-Result-Offset in its answer\); '
+             r'update MISP or leave OFFSET out$')
+
+
+def test_offset_is_one_request_whose_rows_come_as_misp_sends_them():
+    plan = plan_of('SELECT * FROM collections LIMIT 3 OFFSET 4')
+    page = [{'Collection': {'id': i}, 'Orgc': {'name': 'CIRCL'}} for i in (5, 6)]
     exchange = Exchange(plan)
-    converse(exchange, ok(attributes(3, 4, 5), {'X-Skipped-Elements-Count': '1'}),
-             ok(attributes(7, 8), {'X-Skipped-Elements-Count': '1'}))
-    assert exchange.result == [{'id': 4}, {'id': 5}, {'id': 7}]
-    assert exchange.warnings == [DROPPED.format('2 matching rows') + '; a page can hold fewer rows than LIMIT']
-    short = Exchange(plan)
-    converse(short, ok(attributes(3, 5), {'X-Result-Count': '4', 'X-Skipped-Elements-Count': '1'}))
-    assert (short.done, short.result) == (True, [{'id': 5}])
-    assert short.warnings == [DROPPED.format('1 matching row') + '; a page can hold fewer rows than LIMIT']
+    asked = converse(exchange, ok(as_json({'response': page}), APPLIED))
+    assert asked == [Request('POST', '/collections/restSearch', {'returnFormat': 'json', 'limit': 3, 'offset': 4})]
+    assert exchange.result == [{'id': 5, 'Orgc': {'name': 'CIRCL'}}, {'id': 6, 'Orgc': {'name': 'CIRCL'}}]
+
+
+@pytest.mark.parametrize('format, body', [('', attributes(5, 6, 7)), ('FORMAT csv', b'id\n1\n2\n3\n')])
+def test_offset_fails_when_misp_does_not_apply_it(format, body):
+    exchange = Exchange(plan_of(f'SELECT * FROM attributes LIMIT 3 OFFSET 4 {format}'))
+    with pytest.raises(ClientError, match=NO_OFFSET):
+        converse(exchange, ok(body, {'X-Result-Page-Limit': '2'}))
+    assert (exchange.done, exchange.result) == (False, None)
+
+
+@pytest.mark.parametrize('paging', ['LIMIT 3', 'LIMIT 3 OFFSET 0'])
+def test_a_first_page_needs_no_x_result_offset(paging):
+    exchange = Exchange(plan_of(f'SELECT * FROM attributes {paging}'))
+    converse(exchange, ok(attributes(1)))
+    assert (exchange.request, exchange.result) == (None, [{'id': 1}])
+    assert exchange.plan.body['page'] == 1
+
+
+def test_rows_misp_left_out_only_shorten_an_offset_page():
+    exchange = Exchange(plan_of('SELECT * FROM attributes LIMIT 3 OFFSET 4'))
+    asked = converse(exchange, ok(attributes(5, 7), {**APPLIED, 'X-Skipped-Elements-Count': '1'}))
+    assert (len(asked), exchange.done, exchange.result) == (1, True, [{'id': 5}, {'id': 7}])
+    assert exchange.warnings == [DROPPED.format('1 matching row') + '; a page can hold fewer rows than LIMIT']
 
 
 def test_only_attributes_count_the_rows_misp_left_out():
@@ -183,28 +194,27 @@ def test_rows_misp_left_out_are_warned_about(text, body, warning):
     assert exchange.warnings == [warning]
 
 
-@pytest.mark.parametrize('offset, format', [(1, ''), (3, ''), (3, 'FORMAT csv')])
-def test_offset_rejects_a_server_page_limit_that_changes_the_slice(offset, format):
-    plan = plan_of(f'SELECT * FROM attributes LIMIT 3 OFFSET {offset} {format}')
-    exchange = Exchange(plan)
-    with pytest.raises(ClientError, match=r"^/attributes/restSearch: this key's role allows at most 2 rows "
-                                          r'per request \(LIMIT 3 asked\); use LIMIT 2 or smaller with OFFSET$'):
-        converse(exchange, ok(b'{"response": {"Attribute": [{"id": 1}]}}', {'x-result-page-limit': '2'}))
-    assert exchange.result is None
+@pytest.mark.parametrize('format, body, result', [
+    ('', attributes(5, 6), [{'id': 5}, {'id': 6}]),
+    ('FORMAT csv', b'id\n5\n6\n', b'id\n5\n6\n'),
+])
+def test_a_role_cap_only_shortens_an_offset_page(format, body, result):
+    exchange = Exchange(plan_of(f'SELECT * FROM attributes LIMIT 3 OFFSET 4 {format}'))
+    converse(exchange, ok(body, {'x-result-offset': '4', 'x-result-page-limit': '2'}))
+    assert (exchange.result, exchange.warnings) == (result, ["MISP capped LIMIT 3 at 2 rows for this key's role"])
 
 
 @pytest.mark.parametrize('applied', ['abc', '0', '-1'])
 def test_offset_rejects_an_invalid_server_page_limit(applied):
-    exchange = Exchange(plan_of('SELECT * FROM attributes LIMIT 3 OFFSET 3'))
+    exchange = Exchange(plan_of('SELECT * FROM attributes LIMIT 3 OFFSET 4'))
     with pytest.raises(ClientError, match=r'^/attributes/restSearch: invalid X-Result-Page-Limit$'):
-        converse(exchange, ok(b'{"response": {"Attribute": [{"id": 1}]}}', {'X-Result-Page-Limit': applied}))
+        converse(exchange, ok(attributes(5), {**APPLIED, 'X-Result-Page-Limit': applied}))
 
 
 def test_offset_accepts_a_server_page_limit_equal_to_limit():
     exchange = Exchange(plan_of('SELECT * FROM attributes LIMIT 3 OFFSET 4'))
-    pages = [{'response': {'Attribute': [{'id': i} for i in ids]}} for ids in ((3, 4, 5), (6,))]
-    converse(exchange, *[ok(as_json(page), {'X-Result-Page-Limit': '3'}) for page in pages])
-    assert exchange.result == [{'id': 4}, {'id': 5}, {'id': 6}]
+    converse(exchange, ok(attributes(5, 6, 7), {**APPLIED, 'X-Result-Page-Limit': '3'}))
+    assert (exchange.result, exchange.warnings) == ([{'id': 5}, {'id': 6}, {'id': 7}], [])
 
 
 @pytest.mark.parametrize('text, body, result', [

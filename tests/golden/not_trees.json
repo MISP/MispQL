@@ -43,7 +43,6 @@
   },
   "output": "default",
   "columns": null,
-  "skip": 0,
   "spans": {
     "query": "NOT (type = 'domain' OR NOT tags LIKE 'tlp:%')\n  AND (event_id = 1 OR NOT value NOT LIKE '%x')",
     "query.AND[0]": "NOT (type = 'domain' OR NOT tags LIKE 'tlp:%')",

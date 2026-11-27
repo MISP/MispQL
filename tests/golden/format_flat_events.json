@@ -18,7 +18,6 @@
   },
   "output": "flat",
   "columns": null,
-  "skip": 0,
   "spans": {
     "query": "date >= '7d'",
     "query.<unknown>": "date",

@@ -15,7 +15,6 @@
   },
   "output": "default",
   "columns": null,
-  "skip": 0,
   "spans": {
     "query": "event_id = 5",
     "query.<unknown>": "event_id",

@@ -30,7 +30,6 @@
     "opinion",
     "comment"
   ],
-  "skip": 0,
   "spans": {
     "query": "opinion >= 50 AND authors LIKE '%circl%'",
     "query.AND[0]": "opinion >= 50",

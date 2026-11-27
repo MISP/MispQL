@@ -634,31 +634,22 @@ ORDER BY publish_timestamp DESC, event_id LIMIT 25 FORMAT table</code></pre>
 
 <section class="prose">
 <p><code>LIMIT n</code> asks for <code>n</code> rows and <code>OFFSET</code> skips rows
-before them; MISP pages by <code>limit</code> and <code>page</code>. An offset that is a
-multiple of the limit is one page. Any other offset fetches the page it starts in and, when
-that page is full, the next one, and keeps the rows asked for. With one of MISP's own
-formats, which mispql prints untouched, the offset must be a multiple of the limit.</p>
+before them: they become MISP's <code>limit</code> and <code>offset</code>, in one request,
+whatever the <code>FORMAT</code>. A page can hold fewer rows than the limit: MISP can cap
+the rows per request for your role, and leave attributes out after reading them
+(warninglists, decaying, proposal blocking). mispql warns about both, and the page still
+starts at the offset. <code>OFFSET</code> needs a MISP 3.0 build that applies
+<code>offset</code>; mispql refuses an older build's answer, which would start at the first
+row.</p>
 </section>
 
 <div class="example">
-<pre class="mql"><code>SELECT * FROM attributes WHERE type = 'url' ORDER BY id LIMIT 10 OFFSET 15 FORMAT flat</code></pre>
+<pre class="mql"><code>SELECT * FROM attributes WHERE type = 'url' ORDER BY id LIMIT 10 OFFSET 15 FORMAT csv</code></pre>
 <pre class="request"><code>POST /attributes/restSearch
 {
-  "returnFormat": "json",
+  "returnFormat": "csv",
   "limit": 10,
-  "page": 2,
-  "order": [
-    "id asc"
-  ],
-  "query": {
-    "type": "url"
-  }
-}
-POST /attributes/restSearch (sent only when the first page is full)
-{
-  "returnFormat": "json",
-  "limit": 10,
-  "page": 3,
+  "offset": 15,
   "order": [
     "id asc"
   ],

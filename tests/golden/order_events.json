@@ -15,7 +15,6 @@
   },
   "output": "default",
   "columns": null,
-  "skip": 0,
   "spans": {
     "order[0]": "eventinfo",
     "order[1]": "event_timestamp DESC",

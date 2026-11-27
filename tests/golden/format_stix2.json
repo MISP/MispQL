@@ -24,7 +24,6 @@
   },
   "output": "verbatim",
   "columns": null,
-  "skip": 0,
   "spans": {
     "query": "object_name IN ('domain-ip', 'url') AND event_timestamp >= '7d'",
     "query.AND[0]": "object_name IN ('domain-ip', 'url')",

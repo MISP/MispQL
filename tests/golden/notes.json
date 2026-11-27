@@ -24,7 +24,6 @@
   },
   "output": "default",
   "columns": null,
-  "skip": 0,
   "spans": {
     "query": "object_type = 'Event' AND created > '30d'",
     "query.AND[0]": "object_type = 'Event'",

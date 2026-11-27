@@ -5,7 +5,7 @@
   "body": {
     "returnFormat": "json",
     "limit": 20,
-    "page": 3,
+    "offset": 40,
     "order": [
       "info desc"
     ],
@@ -38,7 +38,6 @@
   },
   "output": "default",
   "columns": null,
-  "skip": 0,
   "spans": {
     "query": "date >= '30d' AND (type = 'btc' OR object_name = 'bank-account')\n  AND tags NOT IN ('tlp:red')",
     "query.AND[0]": "date >= '30d'",

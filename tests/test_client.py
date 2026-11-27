@@ -99,32 +99,23 @@ def test_count_of_each_table(stub, table, path):
     assert (request['path'], request['body']) == (path, {'returnFormat': 'count', 'query': {'id': {'>': 0}}})
 
 
-def test_unaligned_offset_reads_two_pages(stub):
-    plan = plan_of('SELECT * FROM attributes LIMIT 3 OFFSET 4')
-    stub.reply({'response': {'Attribute': [{'id': i} for i in (3, 4, 5)]}})
-    stub.reply({'response': {'Attribute': [{'id': i} for i in (6, 7, 8)]}})
-    assert client(stub.url).run(plan) == [{'id': 4}, {'id': 5}, {'id': 6}]
-    assert [r['body']['page'] for r in stub.requests] == [2, 3]
-    assert {r['body']['limit'] for r in stub.requests} == {3}
-
-
-def test_unaligned_offset_stops_after_a_short_page(stub):
-    stub.reply({'response': {'Attribute': [{'id': 3}, {'id': 4}]}})
-    assert client(stub.url).run(plan_of('SELECT * FROM attributes LIMIT 3 OFFSET 4')) == [{'id': 4}]
-    assert len(stub.requests) == 1
+def test_offset_is_one_request_with_misps_offset(stub):
+    stub.reply({'response': {'Attribute': [{'id': 5}, {'id': 6}]}}, headers={'X-Result-Offset': '4'})
+    assert client(stub.url).run(plan_of('SELECT * FROM attributes LIMIT 3 OFFSET 4')) == [{'id': 5}, {'id': 6}]
+    assert [r['body'] for r in stub.requests] == [{'returnFormat': 'json', 'limit': 3, 'offset': 4}]
 
 
 def test_trace_sees_each_request_sent(stub):
     traced = []
     c = Client(Settings(url=stub.url, key='k'), trace=lambda *request: traced.append(request))
-    plan = plan_of('SELECT * FROM attributes LIMIT 3 OFFSET 4')
-    stub.reply({'response': {'Attribute': [{'id': i} for i in (3, 4, 5)]}})
-    stub.reply({'response': {'Attribute': []}})
-    stub.reply({'response': {'Attribute': [{'id': 3}]}})
+    plan = plan_of('SELECT * FROM attributes WHERE id > 0 LIMIT 3 OFFSET 4')
+    stub.reply({'tables': {'attributes': {}}})
+    stub.reply({'response': {'Attribute': [{'id': 5}]}}, headers={'X-Result-Offset': '4'})
+    stub.reply({'response': {'Attribute': []}}, headers={'X-Result-Offset': '4'})
     c.run(plan)
     c.run(plan)
     url = f'{stub.url}/attributes/restSearch'
-    assert traced == [('POST', url, plan.body), ('POST', url, {**plan.body, 'page': 3}),
+    assert traced == [('GET', f'{stub.url}/attributes/queryDescribe', None), ('POST', url, plan.body),
                       ('POST', url, plan.body)]
     assert [r['body'] for r in stub.requests] == [body for _, _, body in traced]
 
@@ -136,14 +127,27 @@ def test_verbatim_format_returns_the_response(stub):
     assert stub.requests[0]['body']['returnFormat'] == 'csv'
 
 
-def test_verbatim_offset_does_not_stream_the_wrong_page(stub, monkeypatch):
+def test_verbatim_offset_is_not_streamed_from_a_misp_that_ignores_it(stub, monkeypatch):
     closed = []
     close = requests.Response.close
     monkeypatch.setattr(requests.Response, 'close', lambda self: (closed.append(self.url), close(self)))
-    stub.reply(b'uuid,value\n', headers={'Content-Type': 'text/csv', 'X-Result-Page-Limit': '2'})
-    with pytest.raises(ClientError, match=r"role allows at most 2 rows per request \(LIMIT 3 asked\)"):
+    stub.reply(b'uuid,value\n', headers={'Content-Type': 'text/csv'})
+    with pytest.raises(ClientError, match=r'this MISP does not support OFFSET \(no X-Result-Offset in its answer\)'):
         client(stub.url).run(plan_of('SELECT * FROM attributes LIMIT 3 OFFSET 3 FORMAT csv'))
     assert closed == [f'{stub.url}/attributes/restSearch']
+
+
+def test_a_capped_offset_page_is_returned_with_a_warning(stub):
+    warnings = []
+    c = Client(Settings(url=stub.url, key='the-key'), warn=warnings.append)
+    applied = {'X-Result-Offset': '4', 'X-Result-Page-Limit': '2'}
+    stub.reply({'response': {'Attribute': [{'id': '5'}, {'id': '6'}]}}, headers=applied)
+    assert c.run(plan_of('SELECT * FROM attributes LIMIT 3 OFFSET 4')) == [{'id': '5'}, {'id': '6'}]
+    stub.reply(b'id\n5\n6\n', headers={'Content-Type': 'text/csv', **applied})
+    assert c.run(plan_of('SELECT * FROM attributes LIMIT 3 OFFSET 4 FORMAT csv')).content == b'id\n5\n6\n'
+    assert warnings == ["MISP capped LIMIT 3 at 2 rows for this key's role"] * 2
+    assert [r['body'] for r in stub.requests] == [{'returnFormat': 'json', 'limit': 3, 'offset': 4},
+                                                  {'returnFormat': 'csv', 'limit': 3, 'offset': 4}]
 
 
 def test_a_capped_first_page_is_returned_with_a_warning(stub):

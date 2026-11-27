@@ -12,7 +12,6 @@
   },
   "output": "verbatim",
   "columns": null,
-  "skip": 0,
   "spans": {
     "query": "to_ids = TRUE",
     "query.<unknown>": "to_ids"

@@ -38,7 +38,6 @@
     "orgc.name",
     "element_count"
   ],
-  "skip": 0,
   "spans": {
     "query": "element_type = 'Event' OR (name LIKE 'apt%' AND distribution < 3)",
     "query.OR[0]": "element_type = 'Event'",

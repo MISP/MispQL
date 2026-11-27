@@ -7,8 +7,7 @@ from pathlib import Path
 
 from mispql import __version__, config
 from mispql.client import WHOAMI, ClientError, QueryErrors
-from mispql.compiler import (DescribePlan, SearchPlan, ShowDatabasesPlan, ShowTablesPlan, UsePlan, WhoamiPlan,
-                             compile_statement)
+from mispql.compiler import DescribePlan, ShowDatabasesPlan, ShowTablesPlan, UsePlan, WhoamiPlan, compile_statement
 from mispql.connections import Connections, describe
 from mispql.errors import MispQLError, position
 from mispql.output import write
@@ -166,9 +165,6 @@ def _dry_run(plan, connections):
         print(_request('GET', plan.endpoint))
     else:
         print(_request('POST', plan.endpoint, plan.body))
-    if isinstance(plan, SearchPlan) and plan.skip:
-        body = {**plan.body, 'page': plan.body['page'] + 1}
-        print(_request('POST', plan.endpoint, body, ' (sent only when the first page is full)'))
     sys.stdout.flush()
 
 

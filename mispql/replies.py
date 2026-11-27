@@ -114,9 +114,9 @@ class Exchange:
     The result is a count; a list of rows; for MISP's own formats (FORMAT csv, stix2, ...)
     the body as received; for DESCRIBE the table's fields and the limits; for SHOW TABLES
     the tables answering. `receive` raises QueryErrors for a 400 listing what is wrong with
-    the query, and ClientError when MISP refused a request or answered in an unexpected
-    shape. `warnings` says what the result may lack: MISP capped a search's page size for
-    the key's role, or left out rows it had found.
+    the query, and ClientError when MISP refused a request, answered in an unexpected shape
+    or did not apply a search's OFFSET. `warnings` says what the result may lack: MISP
+    capped a search's page size for the key's role, or left out rows it had found.
 
     A plan with a WHERE first asks SUPPORT_CHECK, and goes on only when MISP lists its
     tables (NoComplexQueries otherwise): a MISP without complex queries would ignore the
@@ -159,25 +159,8 @@ class Exchange:
         if isinstance(plan, CountPlan):
             return _count(plan, reply)
         _accepted(reply)
-        if warning := check_page_limit(plan, reply.headers):
-            self.warnings.append(warning)
-        pages = [reply.headers]
-        if plan.output == 'verbatim':
-            result = reply.body
-        else:
-            result = _rows(plan, reply)
-            if plan.skip:
-                if len(result) == plan.body['limit']:
-                    body = {**plan.body, 'page': plan.body['page'] + 1}
-                    reply = yield Request('POST', plan.endpoint, body)
-                    _accepted(reply)
-                    check_page_limit(plan, reply.headers)
-                    pages.append(reply.headers)
-                    result += _rows(plan, reply)
-                result = result[plan.skip:plan.skip + plan.body['limit']]
-        if warning := dropped_warning(plan, *pages):
-            self.warnings.append(warning)
-        return result
+        self.warnings += check_page(plan, reply.headers)
+        return reply.body if plan.output == 'verbatim' else _rows(plan, reply)
 
 
 @dataclass(frozen=True)
@@ -259,22 +242,18 @@ def _int_header(headers, name):
         return None
 
 
-def dropped_warning(plan, *headers):
-    """A warning when MISP read rows for the pages with these headers and then left them out,
-    None when it did not."""
-    if not TABLES[plan.table].filtered_after_read:
-        return None
-    count = sum(max(_int_header(page, 'X-Skipped-Elements-Count') or 0, 0) for page in headers)
-    if not count:
-        return None
-    rows = f'{count} matching row' if count == 1 else f'{count} matching rows'
-    pages = '; a page can hold fewer rows than LIMIT' if plan.body.get('limit') else ''
-    return f'MISP left out {rows} (warninglists, decaying or proposal blocking){pages}'
+def check_page(plan, headers):
+    """The warnings about a search's page: MISP capped its size for the key's role, or left
+    rows out. ClientError when MISP did not apply the OFFSET or sent an invalid page limit."""
+    if 'offset' in plan.body and _header(headers, 'X-Result-Offset') is None:
+        # A MISP that does not know offset answers from the first row.
+        raise ClientError(f'{plan.endpoint}: this MISP does not support OFFSET (no X-Result-Offset in its '
+                          'answer); update MISP or leave OFFSET out')
+    return [warning for warning in (_page_limit_warning(plan, headers), _dropped_warning(plan, headers))
+            if warning]
 
 
-def check_page_limit(plan, headers):
-    """A warning when MISP capped the page size of a search without OFFSET, None when it did not;
-    ClientError when the cap moves the page an OFFSET asks for."""
+def _page_limit_warning(plan, headers):
     # Older MISP versions do not report this header.
     applied = _header(headers, 'X-Result-Page-Limit')
     if applied is None:
@@ -288,11 +267,19 @@ def check_page_limit(plan, headers):
     requested = plan.body.get('limit')
     if applied == requested:
         return None
-    if plan.skip or plan.body.get('page', 1) > 1:
-        raise ClientError(f"{plan.endpoint}: this key's role allows at most {applied} rows per request "
-                          f'(LIMIT {requested} asked); use LIMIT {applied} or smaller with OFFSET')
     asked = f'LIMIT {requested}' if requested else 'the search'
     return f"MISP capped {asked} at {applied} rows for this key's role"
+
+
+def _dropped_warning(plan, headers):
+    if not TABLES[plan.table].filtered_after_read:
+        return None
+    count = max(_int_header(headers, 'X-Skipped-Elements-Count') or 0, 0)
+    if not count:
+        return None
+    rows = f'{count} matching row' if count == 1 else f'{count} matching rows'
+    pages = '; a page can hold fewer rows than LIMIT' if plan.body.get('limit') else ''
+    return f'MISP left out {rows} (warninglists, decaying or proposal blocking){pages}'
 
 
 def flatten(row, prefix=''):

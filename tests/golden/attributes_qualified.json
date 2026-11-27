@@ -19,7 +19,6 @@
   },
   "output": "default",
   "columns": null,
-  "skip": 0,
   "spans": {
     "query": "attributes.type = 'ip-dst' AND attributes.id > 50000",
     "query.AND[0]": "attributes.type = 'ip-dst'",

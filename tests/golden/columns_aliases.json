@@ -31,7 +31,6 @@
     "Tag",
     "timestamp"
   ],
-  "skip": 0,
   "spans": {
     "query": "eventinfo LIKE '%phish%' AND org = 'CIRCL'",
     "query.AND[0]": "eventinfo LIKE '%phish%'",

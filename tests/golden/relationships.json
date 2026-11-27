@@ -29,7 +29,6 @@
   },
   "output": "table",
   "columns": null,
-  "skip": 0,
   "spans": {
     "query": "relationship_type IN ('related-to', 'derived-from') AND NOT related_object_type = 'Attribute'",
     "query.AND[0]": "relationship_type IN ('related-to', 'derived-from')",

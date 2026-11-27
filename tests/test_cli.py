@@ -210,13 +210,14 @@ def test_no_prompt_for_a_piped_script(stub, run, monkeypatch):
 
 
 def test_verbose_prints_each_request_sent(misp, run):
-    misp.reply({'response': {'Attribute': [{'id': i} for i in (3, 4, 5)]}})
-    misp.reply({'response': {'Attribute': []}})
-    code, out, err = run('-v', '-e', 'SELECT * FROM attributes LIMIT 3 OFFSET 4')
+    misp.reply({'tables': {'attributes': {}}})
+    misp.reply({'response': {'Attribute': [{'id': i} for i in (5, 6, 7)]}}, headers={'X-Result-Offset': '4'})
+    code, out, err = run('-v', '-e', 'SELECT * FROM attributes WHERE id > 0 LIMIT 3 OFFSET 4')
     assert code == 0
-    first, second = (r['body'] for r in misp.requests)
-    url = f'{misp.url}/attributes/restSearch'
-    assert err == f'POST {url}\n{json.dumps(first, indent=2)}\nPOST {url}\n{json.dumps(second, indent=2)}\n'
+    body = misp.requests[1]['body']
+    assert body == {'returnFormat': 'json', 'limit': 3, 'offset': 4, 'query': {'id': {'>': 0}}}
+    assert err == (f'GET {misp.url}/attributes/queryDescribe\n'
+                   f'POST {misp.url}/attributes/restSearch\n{json.dumps(body, indent=2)}\n')
     assert 'the-key' not in err
 
 
@@ -225,13 +226,11 @@ def test_dry_run_sends_nothing(run):
                                             "SELECT COUNT(*) FROM events WHERE info LIKE 'x%';"
                                             'DESCRIBE events; SHOW TABLES')
     assert (code, err) == (0, '')
-    body = {'returnFormat': 'json', 'limit': 3, 'page': 2}
+    body = {'returnFormat': 'json', 'limit': 3, 'offset': 4}
     count = {'returnFormat': 'json', 'limit': 1, 'page': 1, 'metadata': 1,
              'query': {'info': {'LIKE': 'x%'}}}
     assert out == (
         f'POST /attributes/restSearch\n{json.dumps(body, indent=2)}\n'
-        f'POST /attributes/restSearch (sent only when the first page is full)\n'
-        f'{json.dumps({**body, "page": 3}, indent=2)}\n'
         f'POST /events/restSearch\n{json.dumps(count, indent=2)}\n'
         'GET /events/queryDescribe\n'
         'GET /attributes/queryDescribe\nGET /events/queryDescribe\nGET /objects/queryDescribe\n'

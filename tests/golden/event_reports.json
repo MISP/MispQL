@@ -5,7 +5,7 @@
   "body": {
     "returnFormat": "json",
     "limit": 5,
-    "page": 2,
+    "offset": 7,
     "order": [
       "timestamp desc",
       "id asc"
@@ -38,7 +38,6 @@
     "name",
     "event.info"
   ],
-  "skip": 2,
   "spans": {
     "query": "eventinfo LIKE '%phish%' AND (tags = 'tlp:white' OR NOT deleted = TRUE)",
     "query.AND[0]": "eventinfo LIKE '%phish%'",

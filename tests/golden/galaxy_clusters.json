@@ -5,7 +5,7 @@
   "body": {
     "returnFormat": "json",
     "limit": 10,
-    "page": 3,
+    "offset": 20,
     "order": [
       "value desc",
       "id asc"
@@ -36,7 +36,6 @@
     "value",
     "galaxy.name"
   ],
-  "skip": 0,
   "spans": {
     "query": "galaxy_name = 'Threat Actor' AND (org = 'MISP' OR value LIKE 'apt%')",
     "query.AND[0]": "galaxy_name = 'Threat Actor'",

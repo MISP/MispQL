@@ -10,7 +10,6 @@
   },
   "output": "verbatim",
   "columns": null,
-  "skip": 0,
   "spans": {
     "query": "id = 1",
     "query.<unknown>": "id"
