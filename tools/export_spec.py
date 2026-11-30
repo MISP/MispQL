@@ -26,12 +26,12 @@ except ImportError:
     sys.exit("export_spec.py: needs pytest: pip install -e '.[dev]'")
 
 import mispql  # noqa: E402
-from mispql import client, compiler, lexer, output, parser  # noqa: E402
+from mispql import compiler, lexer, output, parser, replies  # noqa: E402
 from mispql.errors import MispQLError  # noqa: E402
 
 LANGUAGE = '1.0'
 TEST_FILES = ('test_lexer.py', 'test_parser.py', 'test_compiler.py', 'test_output.py', 'test_client.py',
-              'test_site.py')
+              'test_replies.py', 'test_site.py')
 KINDS = {
     compiler.SearchPlan: 'search', compiler.CountPlan: 'count', compiler.DescribePlan: 'describe',
     compiler.ShowTablesPlan: 'show_tables', compiler.ShowDatabasesPlan: 'show_databases',
@@ -42,9 +42,9 @@ LONGEST = 1 << 16
 
 # The functions as mispql defines them, before the recorder wraps them.
 parse, compile_statement, tokenize = parser.parse, compiler.compile_statement, lexer.tokenize
-write, flatten, columns, all_columns, cells = (output.write, output.flatten, output._columns,
+write, flatten, columns, all_columns, cells = (output.write, replies.flatten, output._columns,
                                                output._all_columns, output._cells)
-unwrap, post, locate = client.Client.rows, client.Client.post, compiler.Plan.locate
+unwrap, locate = replies._rows, compiler.Plan.locate
 
 README = f"""\
 # MispQL {LANGUAGE} conformance cases
@@ -106,7 +106,6 @@ class Recorder:
         self.texts = {}
         self.header = None
         self.writing = False
-        self.response = None
 
     @pytest.hookimpl(hookwrapper=True)
     def pytest_runtest_protocol(self, item):
@@ -126,7 +125,7 @@ class Recorder:
         """Wrap mispql's functions; done before the tests import them."""
         recorder = self
 
-        def parse_(text):
+        def parse_(text):  # mispql.compile() and the tests both parse
             if recorder.test:
                 recorder.parsed.append((recorder.test, text))
             statements = parse(text)
@@ -134,8 +133,8 @@ class Recorder:
                 recorder.texts[id(statement)] = (statement, text)
             return statements
 
-        def compile_statement_(statement):
-            plan = compile_statement(statement)
+        def compile_statement_(statement, flatten=False):
+            plan = compile_statement(statement, flatten)
             recorder.texts[id(plan)] = (plan, recorder.text_of(statement))
             return plan
 
@@ -163,15 +162,11 @@ class Recorder:
             recorder.header = all_columns(flat_rows)
             return recorder.header
 
-        def post_(self, endpoint, body, stream=False):
-            recorder.response = post(self, endpoint, body, stream)
-            return recorder.response
-
-        def unwrap_(self, plan, body):
-            rows = unwrap(self, plan, body)
+        def unwrap_(plan, reply):
+            rows = unwrap(plan, reply)
             if recorder.test:
                 # A copy: the caller may extend the list with the next page.
-                recorder.unwrapped.append((recorder.test, recorder.text_of(plan), recorder.response.json(),
+                recorder.unwrapped.append((recorder.test, recorder.text_of(plan), json.loads(reply.body),
                                            copy.deepcopy(rows)))
             return rows
 
@@ -181,15 +176,17 @@ class Recorder:
                 recorder.located.append((recorder.test, recorder.text_of(self), path, span))
             return span
 
-        parser.parse, compiler.compile_statement = parse_, compile_statement_
-        output.write, output.flatten, output._columns, output._all_columns = write_, flatten_, columns_, all_columns_
-        client.Client.post, client.Client.rows, compiler.Plan.locate = post_, unwrap_, locate_
+        parser.parse, compiler.parse, compiler.compile_statement = parse_, parse_, compile_statement_
+        output.write, output._columns, output._all_columns = write_, columns_, all_columns_
+        replies.flatten = output.flatten = mispql.flatten = flatten_
+        replies._rows, compiler.Plan.locate = unwrap_, locate_
 
     @staticmethod
     def uninstall():
-        parser.parse, compiler.compile_statement = parse, compile_statement
-        output.write, output.flatten, output._columns, output._all_columns = write, flatten, columns, all_columns
-        client.Client.post, client.Client.rows, compiler.Plan.locate = post, unwrap, locate
+        parser.parse, compiler.parse, compiler.compile_statement = parse, parse, compile_statement
+        output.write, output._columns, output._all_columns = write, columns, all_columns
+        replies.flatten = output.flatten = mispql.flatten = flatten
+        replies._rows, compiler.Plan.locate = unwrap, locate
 
 
 def pipeline(text):
