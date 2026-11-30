@@ -233,7 +233,7 @@ mispql < script.mql                   # or from stdin
 
 ```
 $ mispql
-mispql 1.0.1, default: analyst@example.org, Org Admin, CIRCL at https://misp.example.org. End statements with ;  help for help, quit to leave.
+mispql 1.1.0, default: analyst@example.org, Org Admin, CIRCL at https://misp.example.org. End statements with ;  help for help, quit to leave.
 mispql [default]> SELECT COUNT(*) FROM events WHERE date >= '7d';
 128
 mispql [default]> USE readonly;
