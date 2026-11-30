@@ -3,9 +3,13 @@ import re
 from dataclasses import dataclass, field
 
 from mispql import nodes
-from mispql.errors import MispQLError
+from mispql.errors import BAD_CLAUSE, MISSING_CLAUSE, NOT_SORTABLE, UNKNOWN_TABLE, WRONG_TABLE, MispQLError
+from mispql.lexer import MAX_INT
 from mispql.parser import parse
 from mispql.tables import TABLES, names
+
+# The version of the language, apart from the package's: MISP's compiler states the same one.
+LANGUAGE = '1.0'
 
 # Rendered by the tool from the JSON reply. Any other FORMAT word is MISP's returnFormat.
 RENDERINGS = ('table', 'flat')
@@ -110,7 +114,7 @@ def compile_statement(statement, flatten=False):
 
 def _table(name):
     if name.value not in TABLES:
-        raise MispQLError(f'unknown table {name.value}: use {names()}', name.start, name.end)
+        raise MispQLError(f'unknown table {name.value}: use {names()}', name.start, name.end, code=UNKNOWN_TABLE)
     return TABLES[name.value]
 
 
@@ -132,7 +136,7 @@ class _Select:
             return self.count()
         if stmt.where is None and stmt.limit is None:
             raise MispQLError('add a WHERE or a LIMIT: MISP takes no search without either',
-                              stmt.start, stmt.end)
+                              stmt.start, stmt.end, code=MISSING_CLAUSE)
         word = stmt.format.value if stmt.format else None
         output = 'default' if word is None else word if word in RENDERINGS else 'verbatim'
         verbatim = word if output == 'verbatim' else None
@@ -146,7 +150,8 @@ class _Select:
         if columns and verbatim:
             raise MispQLError(
                 f'a column list needs FORMAT table, FORMAT flat or no FORMAT: '
-                f'FORMAT {verbatim} is printed as MISP sends it', stmt.format.start, stmt.format.end)
+                f'FORMAT {verbatim} is printed as MISP sends it', stmt.format.start, stmt.format.end,
+                code=BAD_CLAUSE)
         body = {'returnFormat': verbatim or 'json'}
         flattened = columns or output in RENDERINGS or (self.flatten and output == 'default')
         if self.table.metadata and flattened:
@@ -163,13 +168,13 @@ class _Select:
     def count(self):
         stmt = self.stmt
         if stmt.where is None:
-            raise MispQLError('COUNT(*) needs a WHERE', stmt.columns.start, stmt.columns.end)
+            raise MispQLError('COUNT(*) needs a WHERE', stmt.columns.start, stmt.columns.end, code=MISSING_CLAUSE)
         query = self.node(stmt.where, 'query')
         clauses = (('ORDER BY', stmt.order[0] if stmt.order else None), ('LIMIT', stmt.limit),
                    ('OFFSET', stmt.offset), ('FORMAT', stmt.format))
         for clause, node in clauses:
             if node is not None:
-                raise MispQLError(f'COUNT(*) takes no {clause}', node.start, node.end)
+                raise MispQLError(f'COUNT(*) takes no {clause}', node.start, node.end, code=BAD_CLAUSE)
         if self.table.count == 'header':
             # metadata: no event, however large, is fetched whole just to read the header.
             body = {'returnFormat': 'json', 'limit': 1, 'page': 1, 'metadata': 1}
@@ -199,7 +204,7 @@ class _Select:
             return field.name
         if field.table in TABLES:
             raise MispQLError(f'{field.table} is not the table queried here ({self.table.name})',
-                              field.start, field.end)
+                              field.start, field.end, code=WRONG_TABLE)
         # Not a table, so part of the name: meta.synonyms, or Event.Orgc.name as a column.
         return f'{field.table}.{field.name}'
 
@@ -210,13 +215,13 @@ class _Select:
         wire = {s: field for field in table.sortable.values() for s in (field, field.lower())}
         for i, item in enumerate(self.stmt.order):
             if not table.sortable:
-                raise MispQLError(f'{table.name} cannot be sorted', item.start, item.end)
+                raise MispQLError(f'{table.name} cannot be sorted', item.start, item.end, code=NOT_SORTABLE)
             name = self.field(item.field)
             sort_name = table.sortable.get(name) or wire.get(name)
             if sort_name is None:
                 raise MispQLError(
                     f'cannot sort {table.name} by {name}; use {", ".join(table.sortable)}',
-                    item.field.start, item.field.end)
+                    item.field.start, item.field.end, code=NOT_SORTABLE)
             self.spans[f'order[{i}]'] = (item.start, item.end)
             rules.append(f'{sort_name} {"desc" if item.descending else "asc"}')
         return rules
@@ -226,14 +231,18 @@ class _Select:
         limit, offset = self.stmt.limit, self.stmt.offset
         if limit is None:
             if offset is not None:
-                raise MispQLError('OFFSET needs a LIMIT', offset.start, offset.end)
+                raise MispQLError('OFFSET needs a LIMIT', offset.start, offset.end, code=MISSING_CLAUSE)
             return None, None, 0
         if limit.value == 0:
-            raise MispQLError('LIMIT must be at least 1', limit.start, limit.end)
+            raise MispQLError('LIMIT must be at least 1', limit.start, limit.end, code=BAD_CLAUSE)
         first = offset.value if offset else 0
         skip = first % limit.value
         if skip and verbatim:
             raise MispQLError(
                 f'OFFSET must be a multiple of LIMIT with FORMAT {verbatim}, '
-                f'which is printed as MISP sends it', offset.start, offset.end)
-        return limit.value, first // limit.value + 1, skip
+                f'which is printed as MISP sends it', offset.start, offset.end, code=BAD_CLAUSE)
+        pages = first // limit.value
+        # MISP reads the page as a signed 64-bit integer.
+        if pages >= MAX_INT:
+            raise MispQLError('OFFSET too large for this LIMIT', offset.start, offset.end, code=BAD_CLAUSE)
+        return limit.value, pages + 1, skip

@@ -17,7 +17,7 @@ MispQLError places a mistake on the text by character offsets; QueryErrors.locat
 does the same with MISP's own errors. A plan with a WHERE is sent only once MISP has shown
 that it runs complex queries: one that does not would ignore the WHERE.
 """
-__version__ = '1.0.0'
+__version__ = '1.1.0'
 
 from mispql.compiler import (CountPlan, DescribePlan, Plan, SearchPlan, ShowDatabasesPlan,  # noqa: E402
                              ShowTablesPlan, Statement, UsePlan, WhoamiPlan, compile)

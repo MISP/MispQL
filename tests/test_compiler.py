@@ -31,66 +31,84 @@ def summary(plan, text):
 @pytest.mark.parametrize('case', sorted(path.stem for path in GOLDEN.glob('*.mql')))
 def test_golden(case):
     """MISPQL_UPDATE_GOLDEN=1 rewrites the .json files; review the diff before committing."""
-    text = (GOLDEN / f'{case}.mql').read_text()
+    text = (GOLDEN / f'{case}.mql').read_text(encoding='utf-8')
     got = summary(compile_one(text), text)
     expected = GOLDEN / f'{case}.json'
     if os.environ.get('MISPQL_UPDATE_GOLDEN') == '1':
-        expected.write_text(json.dumps(got, indent=2) + '\n')
-    assert got == json.loads(expected.read_text())
+        expected.write_text(json.dumps(got, indent=2) + '\n', encoding='utf-8')
+    assert got == json.loads(expected.read_text(encoding='utf-8'))
 
 
 ALL_TABLES = ('attributes, events, objects, galaxy_clusters, event_reports, notes, opinions, relationships, '
               'collections, tags or organisations')
 
 
-@pytest.mark.parametrize('text, fragment, message', [
-    ('SELECT * FROM sightings LIMIT 1', 'sightings', f'unknown table sightings: use {ALL_TABLES}'),
-    ('DESCRIBE `Attributes`', '`Attributes`', f'unknown table Attributes: use {ALL_TABLES}'),
-    ('SELECT * FROM tags ORDER BY colour LIMIT 1', 'colour',
+@pytest.mark.parametrize('text, fragment, code, message', [
+    ('SELECT * FROM sightings LIMIT 1', 'sightings', 'unknown_table', f'unknown table sightings: use {ALL_TABLES}'),
+    ('DESCRIBE `Attributes`', '`Attributes`', 'unknown_table', f'unknown table Attributes: use {ALL_TABLES}'),
+    ('SELECT * FROM tags ORDER BY colour LIMIT 1', 'colour', 'not_sortable',
      'cannot sort tags by colour; use id, name, numerical_value'),
-    ('SELECT * FROM notes ORDER BY note LIMIT 1', 'note',
+    ('SELECT * FROM notes ORDER BY note LIMIT 1', 'note', 'not_sortable',
      'cannot sort notes by note; use id, created, modified, distribution'),
-    ("SELECT * FROM opinions WHERE notes.id = 1", 'notes.id', 'notes is not the table queried here (opinions)'),
-    ('SELECT tags.name FROM event_reports LIMIT 1', 'tags.name',
+    ("SELECT * FROM opinions WHERE notes.id = 1", 'notes.id', 'wrong_table',
+     'notes is not the table queried here (opinions)'),
+    ('SELECT tags.name FROM event_reports LIMIT 1', 'tags.name', 'wrong_table',
      'tags is not the table queried here (event_reports)'),
-    ('SELECT * FROM galaxy_clusters ORDER BY description LIMIT 1', 'description',
+    ('SELECT * FROM galaxy_clusters ORDER BY description LIMIT 1', 'description', 'not_sortable',
      'cannot sort galaxy_clusters by description; use id, version, type, value, distribution, orgc_id, '
      'org_id, tag_name, galaxy_id'),
-    ("SELECT * FROM galaxy_clusters WHERE events.id = 1", 'events.id',
+    ("SELECT * FROM galaxy_clusters WHERE events.id = 1", 'events.id', 'wrong_table',
      'events is not the table queried here (galaxy_clusters)'),
-    ('SELECT * FROM attributes WHERE events.id = 1', 'events.id',
+    ('SELECT * FROM attributes WHERE events.id = 1', 'events.id', 'wrong_table',
      'events is not the table queried here (attributes)'),
-    ('SELECT events.info FROM attributes LIMIT 1', 'events.info',
+    ('SELECT events.info FROM attributes LIMIT 1', 'events.info', 'wrong_table',
      'events is not the table queried here (attributes)'),
-    ('SELECT * FROM attributes WHERE events.id = 1 ORDER BY bogus', 'events.id',
+    ('SELECT * FROM attributes WHERE events.id = 1 ORDER BY bogus', 'events.id', 'wrong_table',
      'events is not the table queried here (attributes)'),
-    ('SELECT * FROM events', 'SELECT * FROM events',
+    ('SELECT * FROM events', 'SELECT * FROM events', 'missing_clause',
      'add a WHERE or a LIMIT: MISP takes no search without either'),
-    ('SELECT id FROM attributes ORDER BY id;', 'SELECT id FROM attributes ORDER BY id',
+    ('SELECT id FROM attributes ORDER BY id;', 'SELECT id FROM attributes ORDER BY id', 'missing_clause',
      'add a WHERE or a LIMIT: MISP takes no search without either'),
-    ('SELECT * FROM events WHERE id = 1 OFFSET 10', '10', 'OFFSET needs a LIMIT'),
-    ('SELECT * FROM events LIMIT 0', '0', 'LIMIT must be at least 1'),
-    ('SELECT * FROM attributes ORDER BY attributes.id, events.id LIMIT 1', 'events.id',
+    ('SELECT * FROM events WHERE id = 1 OFFSET 10', '10', 'missing_clause', 'OFFSET needs a LIMIT'),
+    ('SELECT * FROM events LIMIT 0', '0', 'bad_clause', 'LIMIT must be at least 1'),
+    ('SELECT * FROM attributes ORDER BY attributes.id, events.id LIMIT 1', 'events.id', 'wrong_table',
      'events is not the table queried here (attributes)'),
-    ('SELECT * FROM objects ORDER BY id DESC LIMIT 1', 'id DESC', 'objects cannot be sorted'),
-    ('SELECT COUNT(*) FROM events', 'COUNT(*)', 'COUNT(*) needs a WHERE'),
-    ('SELECT COUNT(*) FROM events LIMIT 5', 'COUNT(*)', 'COUNT(*) needs a WHERE'),
-    ('SELECT COUNT(*) FROM events WHERE id > 1 ORDER BY id DESC', 'id DESC', 'COUNT(*) takes no ORDER BY'),
-    ('SELECT COUNT(*) FROM events WHERE id > 1 LIMIT 5', '5', 'COUNT(*) takes no LIMIT'),
-    ('SELECT COUNT(*) FROM events WHERE id > 1 OFFSET 5', '5', 'COUNT(*) takes no OFFSET'),
-    ('SELECT COUNT(*) FROM attributes WHERE id > 1 FORMAT json', 'json', 'COUNT(*) takes no FORMAT'),
-    ('SELECT COUNT(*) FROM attributes WHERE events.id > 1 FORMAT json', 'events.id',
+    ('SELECT * FROM objects ORDER BY id DESC LIMIT 1', 'id DESC', 'not_sortable', 'objects cannot be sorted'),
+    ('SELECT COUNT(*) FROM events', 'COUNT(*)', 'missing_clause', 'COUNT(*) needs a WHERE'),
+    ('SELECT COUNT(*) FROM events LIMIT 5', 'COUNT(*)', 'missing_clause', 'COUNT(*) needs a WHERE'),
+    ('SELECT COUNT(*) FROM events WHERE id > 1 ORDER BY id DESC', 'id DESC', 'bad_clause',
+     'COUNT(*) takes no ORDER BY'),
+    ('SELECT COUNT(*) FROM events WHERE id > 1 LIMIT 5', '5', 'bad_clause', 'COUNT(*) takes no LIMIT'),
+    ('SELECT COUNT(*) FROM events WHERE id > 1 OFFSET 5', '5', 'bad_clause', 'COUNT(*) takes no OFFSET'),
+    ('SELECT COUNT(*) FROM attributes WHERE id > 1 FORMAT json', 'json', 'bad_clause', 'COUNT(*) takes no FORMAT'),
+    ('SELECT COUNT(*) FROM attributes WHERE events.id > 1 FORMAT json', 'events.id', 'wrong_table',
      'events is not the table queried here (attributes)'),
-    ('SELECT id, value FROM attributes LIMIT 5 FORMAT csv', 'csv',
+    ('SELECT id, value FROM attributes LIMIT 5 FORMAT csv', 'csv', 'bad_clause',
      'a column list needs FORMAT table, FORMAT flat or no FORMAT: FORMAT csv is printed as MISP sends it'),
-    ('SELECT * FROM attributes LIMIT 10 OFFSET 15 FORMAT csv', '15',
+    ('SELECT * FROM attributes LIMIT 10 OFFSET 15 FORMAT csv', '15', 'bad_clause',
      'OFFSET must be a multiple of LIMIT with FORMAT csv, which is printed as MISP sends it'),
+    ('SELECT * FROM tags LIMIT 1 OFFSET 9223372036854775807', '9223372036854775807', 'bad_clause',
+     'OFFSET too large for this LIMIT'),
+    # Offsets in code points, after text that is not ASCII.
+    ("SELECT * FROM events WHERE info = 'café' AND attributes.id = 1", 'attributes.id', 'wrong_table',
+     'attributes is not the table queried here (events)'),
+    ("SELECT * FROM tags WHERE name = '🦠' ORDER BY colour LIMIT 1", 'colour', 'not_sortable',
+     'cannot sort tags by colour; use id, name, numerical_value'),
+    ('SELECT * FROM `événements` LIMIT 1', '`événements`', 'unknown_table',
+     f'unknown table événements: use {ALL_TABLES}'),
+    ("SELECT COUNT(*) FROM tags WHERE name = 'e\u0301日本' LIMIT 5", '5', 'bad_clause', 'COUNT(*) takes no LIMIT'),
 ])
-def test_errors(text, fragment, message):
+def test_errors(text, fragment, code, message):
     with pytest.raises(MispQLError) as exc:
         compile_one(text)
     assert exc.value.message == message
+    assert exc.value.code == code
     assert text[exc.value.start:exc.value.end] == fragment
+
+
+def test_largest_page_fits_in_64_bits():
+    plan = compile_one('SELECT * FROM tags LIMIT 2 OFFSET 9223372036854775807')
+    assert (plan.body['page'], plan.skip) == (4611686018427387904, 1)
 
 
 def test_query_names_in_column_lists_become_row_keys():

@@ -10,7 +10,7 @@ from mispql.client import WHOAMI, ClientError, QueryErrors
 from mispql.compiler import (DescribePlan, SearchPlan, ShowDatabasesPlan, ShowTablesPlan, UsePlan, WhoamiPlan,
                              compile_statement)
 from mispql.connections import Connections, describe
-from mispql.errors import MispQLError, position
+from mispql.errors import UNKNOWN_DATABASE, MispQLError, position
 from mispql.output import write
 from mispql.parser import parse
 
@@ -148,7 +148,7 @@ def _check_databases(statements, plans, connections):
         if plan.database not in names:
             have = f'the config has {", ".join(names)}' if names else 'there is no config file'
             raise MispQLError(f'unknown database {plan.database}: {have}',
-                              statement.database.start, statement.database.end)
+                              statement.database.start, statement.database.end, code=UNKNOWN_DATABASE)
 
 
 def _dry_run(plan, connections):

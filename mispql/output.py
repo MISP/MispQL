@@ -64,6 +64,17 @@ def _all_columns(flat_rows):
     return list(seen)
 
 
+def _project(plan, flat_rows):
+    """The header for the rows of a search, and warnings: the statement's columns, every key
+    for FORMAT flat without them, the table's default columns otherwise."""
+    if plan.columns is not None:
+        return _columns(flat_rows, plan.columns)
+    if plan.output == 'flat':
+        return _all_columns(flat_rows), []
+    columns, _ = _columns(flat_rows, TABLES[plan.table].columns)
+    return columns, []
+
+
 def _text(value):
     if value is None:
         return ''
@@ -80,7 +91,7 @@ def _default(plan, rows, out):
         out.write('\n')
         return []
     flat_rows = [flatten(row) for row in rows]
-    columns, warnings = _columns(flat_rows, plan.columns)
+    columns, warnings = _project(plan, flat_rows)
     projected = [dict(zip(columns, _cells(row, columns))) for row in flat_rows]
     json.dump(projected, out, indent=2, ensure_ascii=False)
     out.write('\n')
@@ -89,10 +100,7 @@ def _default(plan, rows, out):
 
 def _flat(plan, rows, out):
     flat_rows = [flatten(row) for row in rows]
-    if plan.columns is None:
-        columns, warnings = _all_columns(flat_rows), []
-    else:
-        columns, warnings = _columns(flat_rows, plan.columns)
+    columns, warnings = _project(plan, flat_rows)
     if not columns:
         return warnings
     writer = csv.writer(out, lineterminator='\n')
@@ -104,9 +112,7 @@ def _flat(plan, rows, out):
 
 def _table(plan, rows, out):
     flat_rows = [flatten(row) for row in rows]
-    columns, warnings = _columns(flat_rows, plan.columns or TABLES[plan.table].columns)
-    if plan.columns is None:
-        warnings = []
+    columns, warnings = _project(plan, flat_rows)
     _box(columns, [[_text(cell) for cell in _cells(row, columns)] for row in flat_rows], out)
     return warnings
 

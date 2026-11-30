@@ -49,11 +49,13 @@ class QueryErrors(Exception):
         self.errors = errors
 
     def located(self, plan, statement):
-        """The errors as MispQLErrors on the statement text; the whole statement where a path is unknown."""
+        """The errors as MispQLErrors on the statement text, with MISP's codes; the whole statement
+        where a path is unknown."""
         located = []
         for error in self.errors:
             start, end = plan.locate(str(error.get('path', ''))) or (statement.start, statement.end)
-            located.append(MispQLError(str(error.get('message', 'invalid query')), start, end))
+            located.append(MispQLError(str(error.get('message', 'invalid query')), start, end,
+                                       code=error.get('code')))
         return located
 
 

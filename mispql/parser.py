@@ -1,8 +1,11 @@
 from mispql import nodes
-from mispql.errors import MispQLError
+from mispql.errors import LIMIT_EXCEEDED, SYNTAX, MispQLError
 from mispql.lexer import tokenize
 
 COMPARISONS = {'=': '=', '!=': '!=', '<>': '!=', '<': '<', '>': '>', '<=': '<=', '>=': '>='}
+# Parentheses and NOT inside one another in a condition. Redundant parentheses leave no trace
+# in the tree, so MISP's own depth limit cannot stand in for this one.
+MAX_DEPTH = 64
 
 
 def parse(text):
@@ -19,6 +22,7 @@ class _Parser:
         self.text = text
         self.tokens = tokenize(text)
         self.pos = 0
+        self.depth = 0
 
     @property
     def tok(self):
@@ -52,7 +56,7 @@ class _Parser:
         tok = self.tok
         raise MispQLError(
             f'expected {expected}, found {tok.describe()}{hint}',
-            tok.start, tok.end, at_end=tok.kind == 'EOF',
+            tok.start, tok.end, at_end=tok.kind == 'EOF', code=SYNTAX,
         )
 
     def last_end(self):
@@ -217,15 +221,26 @@ class _Parser:
         return cls(items=flat, start=start, end=self.last_end())
 
     def not_expr(self):
-        start = self.tok.start
+        tok = self.tok
         if self.keyword('NOT'):
+            self.enter(tok)
             item = self.not_expr()
-            return nodes.Not(item=item, start=start, end=self.last_end())
+            self.depth -= 1
+            return nodes.Not(item=item, start=tok.start, end=self.last_end())
         if self.symbol('('):
+            self.enter(tok)
             inner = self.expr()
             self.expect('SYMBOL', ')', "')'")
+            self.depth -= 1
             return inner
         return self.predicate()
+
+    def enter(self, tok):
+        """One level deeper, at the NOT or '(' just read."""
+        self.depth += 1
+        if self.depth > MAX_DEPTH:
+            raise MispQLError(f'nested too deep: at most {MAX_DEPTH} levels of parentheses and NOT',
+                              tok.start, tok.end, code=LIMIT_EXCEEDED)
 
     def predicate(self):
         field = self.field()

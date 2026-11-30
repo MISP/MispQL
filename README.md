@@ -233,7 +233,7 @@ mispql < script.mql                   # or from stdin
 
 ```
 $ mispql
-mispql 1.0.0, default: analyst@example.org, Org Admin, CIRCL at https://misp.example.org. End statements with ;  help for help, quit to leave.
+mispql 1.1.0, default: analyst@example.org, Org Admin, CIRCL at https://misp.example.org. End statements with ;  help for help, quit to leave.
 mispql [default]> SELECT COUNT(*) FROM events WHERE date >= '7d';
 128
 mispql [default]> USE readonly;
@@ -335,8 +335,9 @@ WHOAMI;
 
 - Keywords can be written in any case; table and field names are
   case-insensitive. A name in backticks is taken as written.
-- Strings take single or double quotes, numbers are whole numbers, booleans are
-  `TRUE` and `FALSE`. Types are strict: `id = '50000'` is an error.
+- Strings take single or double quotes, numbers are whole numbers (up to
+  9223372036854775807 either way), booleans are `TRUE` and `FALSE`. Types are
+  strict: `id = '50000'` is an error.
 - Timestamps take a Unix time or a relative time (`'7d'`, `'12h'`, `'30m'`),
   dates take `'YYYY-MM-DD'` or a number of days (`'30d'`).
 - `!=`, `NOT IN`, `NOT LIKE` and `NOT` also match rows where the field is
@@ -344,7 +345,8 @@ WHOAMI;
 - A search needs a `WHERE` or a `LIMIT`. `--` starts a comment.
 - The server limits the size of a condition: by default 5 levels of nesting,
   50 conditions and operators, 100 values in one `IN`. `DESCRIBE` shows the
-  limits in effect.
+  limits in effect. mispql itself takes at most 1,048,576 characters at once,
+  and at most 64 parentheses and `NOT` inside one another.
 - MISP can cap the number of rows per request by role. When MISP reports a
   cap below the requested `LIMIT`, or on a search without `LIMIT`, MispQL
   returns the first page with a warning, and rejects queries with a positive
@@ -488,6 +490,14 @@ python3 -m venv .venv
 for it; after a change to what a statement compiles to,
 `MISPQL_UPDATE_SITE=1 .venv/bin/pytest tests/test_site.py` rewrites the shown
 requests (review the diff).
+
+MISP compiles MispQL too, and its conformance suite (`app/Test/MispQL`)
+pins the language for both. `tests/conformance/` is a copy of that suite,
+taken at the MISP commit its `ORIGIN` file names, and `tests/test_conformance.py`
+replays it. A language change lands in both: its cases go into MISP's suite,
+then `.venv/bin/python tools/sync_conformance.py <MISP checkout> --rev <commit>`
+refreshes the copy (review the diff). Where mispql knowingly answers otherwise,
+`KNOWN` in the test lists the case and why.
 
 ## License
 

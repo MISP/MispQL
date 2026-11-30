@@ -1,0 +1,56 @@
+{
+  "plan": "SearchPlan",
+  "table": "events",
+  "endpoint": "/events/restSearch",
+  "body": {
+    "returnFormat": "json",
+    "metadata": 1,
+    "limit": 5,
+    "page": 1,
+    "order": [
+      "id desc"
+    ],
+    "query": {
+      "AND": [
+        {
+          "info": "caf\u00e9"
+        },
+        {
+          "OR": [
+            {
+              "info": {
+                "LIKE": "%\ud83e\udda0%"
+              }
+            },
+            {
+              "info": {
+                "IN": [
+                  "e\u0301",
+                  "\u65e5\u672c\u8a9e",
+                  ""
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "output": "default",
+  "columns": [
+    "id",
+    "info"
+  ],
+  "skip": 0,
+  "spans": {
+    "query": "info = 'caf\u00e9' AND (info LIKE '%\ud83e\udda0%' OR info IN ('e\u0301', '\u65e5\u672c\u8a9e', ''))",
+    "query.AND[0]": "info = 'caf\u00e9'",
+    "query.AND[0].<unknown>": "info",
+    "query.AND[1]": "info LIKE '%\ud83e\udda0%' OR info IN ('e\u0301', '\u65e5\u672c\u8a9e', '')",
+    "query.AND[1].OR[0]": "info LIKE '%\ud83e\udda0%'",
+    "query.AND[1].OR[0].<unknown>": "info",
+    "query.AND[1].OR[1]": "info IN ('e\u0301', '\u65e5\u672c\u8a9e', '')",
+    "query.AND[1].OR[1].<unknown>": "info",
+    "order[0]": "id DESC"
+  }
+}

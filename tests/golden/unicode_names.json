@@ -1,0 +1,47 @@
+{
+  "plan": "SearchPlan",
+  "table": "galaxy_clusters",
+  "endpoint": "/galaxy_clusters/restSearch",
+  "body": {
+    "returnFormat": "json",
+    "limit": 3,
+    "page": 1,
+    "order": [
+      "value asc"
+    ],
+    "query": {
+      "AND": [
+        {
+          "meta.L\u00e4ndercode": "LU"
+        },
+        {
+          "value": {
+            "LIKE": "\u00c4%"
+          }
+        },
+        {
+          "NOT": {
+            "meta.\ud83e\udda0": "x"
+          }
+        }
+      ]
+    }
+  },
+  "output": "default",
+  "columns": [
+    "value",
+    "meta.L\u00e4ndercode"
+  ],
+  "skip": 0,
+  "spans": {
+    "query": "meta.`L\u00e4ndercode` = 'LU' AND value LIKE '\u00c4%' AND NOT (meta.`\ud83e\udda0` = 'x')",
+    "query.AND[0]": "meta.`L\u00e4ndercode` = 'LU'",
+    "query.AND[0].<unknown>": "meta.`L\u00e4ndercode`",
+    "query.AND[1]": "value LIKE '\u00c4%'",
+    "query.AND[1].<unknown>": "value",
+    "query.AND[2]": "NOT (meta.`\ud83e\udda0` = 'x')",
+    "query.AND[2].NOT": "meta.`\ud83e\udda0` = 'x'",
+    "query.AND[2].NOT.<unknown>": "meta.`\ud83e\udda0`",
+    "order[0]": "value"
+  }
+}

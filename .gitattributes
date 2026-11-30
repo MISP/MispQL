@@ -1,0 +1,2 @@
+# MISP's conformance cases: offsets count every character, line ends included.
+tests/conformance/** -text
