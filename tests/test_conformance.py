@@ -28,12 +28,7 @@ KINDS = {
 # Where mispql knowingly answers otherwise than the copy, and why: (part of the suite, case)
 # -> reason. Strict, so the case fails once a sync settles it; a case the suite no longer
 # has fails test_known_differences_are_in_the_suite. Either way, the entry goes.
-SORT_NAMES = "ORDER BY takes MISP's own sort names in mispql; MISP's suite still refuses them"
-KNOWN = {
-    ('errors', 'SELECT * FROM events ORDER BY info LIMIT 1'): SORT_NAMES,
-    ('errors', 'SELECT * FROM attributes ORDER BY Event.publish_timestamp LIMIT 1'): SORT_NAMES,
-    ('errors', "SELECT * FROM events WHERE info = '\U0001f9a0' ORDER BY info LIMIT 1"): SORT_NAMES,
-}
+KNOWN = {}
 
 
 def _load(path):
