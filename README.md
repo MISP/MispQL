@@ -491,6 +491,14 @@ for it; after a change to what a statement compiles to,
 `MISPQL_UPDATE_SITE=1 .venv/bin/pytest tests/test_site.py` rewrites the shown
 requests (review the diff).
 
+MISP compiles MispQL too, and its conformance suite (`app/Test/MispQL`)
+pins the language for both. `tests/conformance/` is a copy of that suite,
+taken at the MISP commit its `ORIGIN` file names, and `tests/test_conformance.py`
+replays it. A language change lands in both: its cases go into MISP's suite,
+then `.venv/bin/python tools/sync_conformance.py <MISP checkout> --rev <commit>`
+refreshes the copy (review the diff). Where mispql knowingly answers otherwise,
+`KNOWN` in the test lists the case and why.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

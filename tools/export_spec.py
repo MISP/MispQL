@@ -29,7 +29,7 @@ import mispql  # noqa: E402
 from mispql import compiler, lexer, output, parser, replies  # noqa: E402
 from mispql.errors import MispQLError  # noqa: E402
 
-LANGUAGE = '1.0'
+LANGUAGE = compiler.LANGUAGE
 TEST_FILES = ('test_lexer.py', 'test_parser.py', 'test_compiler.py', 'test_output.py', 'test_client.py',
               'test_replies.py', 'test_site.py')
 KINDS = {

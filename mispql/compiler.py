@@ -8,6 +8,9 @@ from mispql.lexer import MAX_INT
 from mispql.parser import parse
 from mispql.tables import TABLES, names
 
+# The version of the language, apart from the package's: MISP's compiler states the same one.
+LANGUAGE = '1.0'
+
 # Rendered by the tool from the JSON reply. Any other FORMAT word is MISP's returnFormat.
 RENDERINGS = ('table', 'flat')
 
